@@ -1,0 +1,11 @@
+# 二进制不进 git：由 7zz-Build 的 release 提供
+bin/
+
+# 构建产物
+installer/Output/
+work/
+dist/
+
+# Python
+__pycache__/
+*.pyc

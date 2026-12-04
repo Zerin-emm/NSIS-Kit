@@ -1,0 +1,62 @@
+{
+  "_comment": "NSIS-Kit 的外部依赖清单。7zz 由独立仓库构建并发布，本仓库只消费其 release。",
+  "product": {
+    "name": "NSIS-Kit",
+    "version": "1.0.0"
+  },
+  "dependencies": {
+    "7-Zip": {
+      "version": "26.05",
+      "form": "7zz.exe（Alone2 bundle，单文件静态链接）",
+      "role": "NSIS 解析、解包、脚本反编译（[NSIS].nsi）",
+      "bundled": true,
+      "why_not_official": [
+        "官方自 15.05 起关闭 NSIS_SCRIPT：源码 NsisIn.h 第 21 行为 '// #define NSIS_SCRIPT'，官方 7z.exe 只能解文件、不产出 [NSIS].nsi。",
+        "官方 extra 包的 7za.exe 连 NSIS 格式都不认（实测 26.05 / 26.06 均报 Cannot open the file as archive）。",
+        "Windows 没有官方 7zz.exe：7zz 是 Linux/macOS 的命名，市面 Windows 7zz 均为源码构建。"
+      ],
+      "primary_source": {
+        "type": "独立构建仓库（官方源码 + patch 打开 NSIS_SCRIPT）",
+        "repo": "https://github.com/Zerin-emm/7zz-Build",
+        "release": "https://github.com/Zerin-emm/7zz-Build/releases/tag/26.05",
+        "tag_policy": "release tag 直接沿用 7-Zip 版本号（如 26.05），不额外加前缀",
+        "asset_url": "https://github.com/Zerin-emm/7zz-Build/releases/download/26.05/7z2605-nsis-x64.7zz.exe",
+        "asset_sha256": "de6f4dfe356398581c82a5df589911d5b4b3359ebfc19c7760274aa11d5ddf2b",
+        "checksum_file": "SHA256SUMS.txt（同 release 附件）",
+        "fetch_script": "tools\\fetch-7zz.ps1",
+        "why_trusted": [
+          "构建流程公开在 7zz-Build 仓库：patches/0001-enable-nsis-script.patch + CI workflow",
+          "每次发布前用 samples/smoke-setup.exe 断言必须产出 [NSIS].nsi",
+          "release 附 SHA256SUMS.txt、patch 与 7-Zip 许可证，可独立复核",
+          "本仓库 CI 下载后强制校验 SHA256 才继续打包"
+        ]
+      },
+      "upstream_of_upstream": {
+        "repo": "https://github.com/ip7z/7zip",
+        "note": "7zz-Build 每日 08:00 (Asia/Shanghai) 检查该仓库最新 release，有新版才构建。"
+      },
+      "output": {
+        "bin/7zz.exe": "de6f4dfe356398581c82a5df589911d5b4b3359ebfc19c7760274aa11d5ddf2b",
+        "size_bytes": 1830912,
+        "version_info": "FileVersion 26.05 / FileDescription '7-Zip Standalone 2 Console'"
+      },
+      "verification": {
+        "regression": "33 个真实 NSIS 样本 l -slt 逐条比对：29 个可比样本零差异，0 失败",
+        "smoke": "TDM Fast 10 文件 + [NSIS].nsi(92 KB)；OBS 2172 文件；WeChat 6 文件；网易云 225 文件",
+        "version_note": "26.05 → 26.06 的 NSIS 改动仅 11 行：给 SetTotal/SetCur 加 RINOK 返回值检查，不动格式逻辑。"
+      }
+    }
+  },
+  "policy": {
+    "auto_download_at_install": false,
+    "reason": "安装包构建期拉取并校验哈希即可，运行时不再联网。",
+    "version_follows_upstream": false,
+    "reason_version": "NSIS-Kit 版本按自身功能变更 patch+1；7-Zip 版本作为依赖字段单独记录。",
+    "sync_trigger": "本仓库每日 09:00 (Asia/Shanghai) 查询 7zz-Build 的 latest release，与上方 version 比对，不一致即重新打包并 patch+1。",
+    "cron_offset_reason": "7zz-Build 在 08:00 开始构建，本仓库晚 1 小时查询，避免拿到尚未完成的旧 tag。",
+    "tag_policy": {
+      "7zz-Build": "tag = 7-Zip 版本号（如 26.05）；同版本重建时覆盖附件",
+      "NSIS-Kit": "tag = v<product>（如 v1.0.1），三段时间由本仓库独立递增"
+    }
+  }
+}

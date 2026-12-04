@@ -1,0 +1,29 @@
+NSIS-Kit 已安装完成。
+
+快速验证
+------------------------------------------------------------
+  打开新的命令提示符，执行：
+
+      NSIS-Kit selftest
+
+  看到「全部通过」即可。若提示找不到 Python，
+  请安装 Python 3.9+ 或把 D:\Tools\Python 加入 PATH。
+
+常用命令
+------------------------------------------------------------
+  NSIS-Kit probe   Package.exe                 只看头部结构（JSON）
+  NSIS-Kit probe   Package.exe -d --hash        全文件扫描 + SHA256
+  NSIS-Kit extract Package.exe -o OutDir        解包 + 还原脚本编码
+
+  OutDir\files\            解出的原始文件（含 7z 生成的 [NSIS].nsi）
+  OutDir\[NSIS].utf8.nsi   编码还原后的脚本
+  OutDir\report.json       头信息 / 策略 / 编码统计 / 可疑行
+
+注意
+------------------------------------------------------------
+  · 依赖 7-Zip 完整版（已随包附带 bin\7zz.exe）。
+    7za.exe（extra 精简版）不含 NSIS 处理器，不能用。
+  · 还原出的 .nsi 不能直接 makensis 重编译，
+    label_xxxx 与未展开的 !include 需要人工修。
+  · 若报告里出现 suspect_lines，说明那几行的原始字节
+    在 7z 输出阶段已损坏，只能人工对照处理。

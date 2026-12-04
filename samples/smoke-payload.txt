@@ -1,0 +1,1 @@
+NSIS-Kit smoke sample. If the extraction worked, the NSIS payload is intact.

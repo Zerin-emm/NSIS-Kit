@@ -1,0 +1,202 @@
+# =====================================================================
+#  release —— NSIS-Kit 发布流水线（消费者侧）
+#
+#  7zz 的构建已拆到独立仓库（见 env.ZZ_REPO）。
+#  本仓库只做三件事：监控上游发版 → 重新打包安装包 → 产品版本 +0.0.1
+#
+#  cron 是 UTC：0 1 * * * == 09:00 Asia/Shanghai
+#  故意比 7zz-Build 的 08:00 晚 1 小时，避免拿到还没构建完的旧 tag。
+# =====================================================================
+name: release
+
+on:
+  schedule:
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: '强制重新打包（忽略版本比对）'
+        required: false
+        default: 'false'
+
+permissions:
+  contents: write
+
+env:
+  # ⚠️ 改成实际的 7zz 构建仓库
+  ZZ_REPO: 'Zerin-emm/7zz-Build'
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+jobs:
+  # ---------------------------------------------------------------- 1. 检查
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      zz_ver: ${{ steps.c.outputs.zz_ver }}
+      product: ${{ steps.c.outputs.product }}
+      changed: ${{ steps.c.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: c
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # 7zz-Build 的 latest release tag（tag 直接就是 7-Zip 版本号）
+          ZZ_VER=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$ZZ_REPO/releases/latest" \
+            | python3 -c 'import sys,json;print(json.load(sys.stdin)["tag_name"])')
+
+          CUR=$(python3 -c 'import json;print(json.load(open("deps.json"))["dependencies"]["7-Zip"]["version"])')
+          APP=$(grep -oP '(?<=#define MyAppVersion ")[^"]+' installer/NSIS-Kit-setup.iss)
+          NEXT=$(python3 -c "v='$APP'.split('.');v[2]=str(int(v[2])+1);print('.'.join(v))")
+
+          if [ "$ZZ_VER" = "$CUR" ] && [ "${{ github.event.inputs.force }}" != "true" ]; then
+            CHANGED=false
+          else
+            CHANGED=true
+          fi
+
+          echo "zz_ver=$ZZ_VER"    >> $GITHUB_OUTPUT
+          echo "product=$NEXT"     >> $GITHUB_OUTPUT
+          echo "changed=$CHANGED"  >> $GITHUB_OUTPUT
+
+          {
+            echo "### 检查结果"
+            echo "| 项 | 值 |"
+            echo "|---|---|"
+            echo "| 7zz-Build 最新 | \`$ZZ_VER\` |"
+            echo "| 当前 deps 记录 | \`$CUR\` |"
+            echo "| 是否重新打包 | $CHANGED |"
+            echo "| 产品版本 | \`$APP\` → \`$NEXT\` |"
+          } >> $GITHUB_STEP_SUMMARY
+
+  # ---------------------------------------------------------------- 2. 打安装包
+  build-installer:
+    needs: check
+    if: needs.check.outputs.changed == 'true'
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 取 7zz 引擎
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = '${{ needs.check.outputs.zz_ver }}'
+          $compact = $ver.Replace('.', '')
+          $repo = $env:ZZ_REPO
+          $base = "https://github.com/$repo/releases/download/$ver"
+
+          New-Item -ItemType Directory -Path bin -Force | Out-Null
+          $exe = "7z$compact-nsis-x64.7zz.exe"
+          $hdr = @{ Authorization = "Bearer $env:GH_TOKEN"; 'User-Agent' = 'nsis-kit-ci' }
+
+          Invoke-WebRequest -Uri "$base/$exe" -OutFile 'bin/7zz.exe' -UseBasicParsing -Headers $hdr
+          $sumFile = Join-Path $env:TEMP 'zz-sums.txt'
+          Invoke-WebRequest -Uri "$base/SHA256SUMS.txt" -OutFile $sumFile -UseBasicParsing -Headers $hdr
+
+          $expect = ((Get-Content $sumFile | Where-Object { $_ -match [regex]::Escape($exe) }) -split '\s+')[0].ToLower()
+          $actual = (Get-FileHash 'bin/7zz.exe' -Algorithm SHA256).Hash.ToLower()
+          if ($expect -ne $actual) { throw "7zz 校验失败：期望 $expect，实际 $actual" }
+          Write-Host "引擎 $ver 校验通过（$([math]::Round((Get-Item 'bin/7zz.exe').Length/1KB,0)) KB）"
+
+      - name: 更新 iss 版本号
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iss = 'installer/NSIS-Kit-setup.iss'
+          $t = Get-Content $iss -Raw
+          $t = $t -replace '#define MyAppVersion "[^"]+"', '#define MyAppVersion "${{ needs.check.outputs.product }}"'
+          $t = $t -replace '#define SevenZipVersion "[^"]+"', '#define SevenZipVersion "${{ needs.check.outputs.zz_ver }}"'
+          Set-Content $iss $t -NoNewline -Encoding UTF8
+          Get-Content $iss | Select-String '#define MyAppVersion|#define SevenZipVersion'
+
+      - name: 更新 deps.json
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = '${{ needs.check.outputs.zz_ver }}'
+          $compact = $ver.Replace('.', '')
+          $d = Get-Content deps.json -Raw -Encoding UTF8 | ConvertFrom-Json
+          $dep = $d.dependencies.'7-Zip'
+          $dep.version = $ver
+          $dep.output.'bin/7zz.exe' = (Get-FileHash 'bin/7zz.exe' -Algorithm SHA256).Hash.ToLower()
+          $dep.output.size_bytes = (Get-Item 'bin/7zz.exe').Length
+          $dep.primary_source.repo = "https://github.com/$env:ZZ_REPO"
+          $dep.primary_source.release = "https://github.com/$env:ZZ_REPO/releases/tag/$ver"
+          $dep.primary_source.asset_url = "https://github.com/$env:ZZ_REPO/releases/download/$ver/7z$compact-nsis-x64.7zz.exe"
+          $dep.primary_source.asset_sha256 = $dep.output.'bin/7zz.exe'
+          $d | ConvertTo-Json -Depth 12 | Set-Content deps.json -Encoding UTF8
+
+      - name: 安装 Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y | Out-Null
+          $iscc = Get-ChildItem 'C:\Program Files (x86)\Inno Setup*\ISCC.exe' | Select-Object -First 1
+          if (-not $iscc) { throw "未找到 ISCC.exe" }
+          Write-Host "ISCC: $($iscc.FullName)"
+
+      - name: 编译安装包
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = (Get-ChildItem 'C:\Program Files (x86)\Inno Setup*\ISCC.exe' | Select-Object -First 1).FullName
+          & $iscc 'installer/NSIS-Kit-setup.iss'
+          if ($LASTEXITCODE -ne 0) { throw "ISCC 编译失败" }
+          Get-ChildItem 'installer/Output' | Format-Table Name, Length
+
+      - name: 冒烟验证
+        shell: pwsh
+        run: ./tools/verify-7zz.ps1 -Exe 'bin/7zz.exe' -Sample 'samples/smoke-setup.exe'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup
+          path: |
+            installer/Output/*.exe
+            deps.json
+            installer/NSIS-Kit-setup.iss
+
+  # ---------------------------------------------------------------- 3. 发布
+  publish:
+    needs: [check, build-installer]
+    if: needs.build-installer.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+          path: dist
+      - name: 发布 NSIS-Kit release
+        run: |
+          set -euo pipefail
+          TAG="v${{ needs.check.outputs.product }}"
+          gh release create "$TAG" dist/installer/Output/*.exe \
+            --repo "${{ github.repository }}" \
+            --title "NSIS-Kit ${{ needs.check.outputs.product }}" \
+            --notes "内置 7-Zip ${{ needs.check.outputs.zz_ver }}（来自 ${{ env.ZZ_REPO }}，官方源码构建，含 NSIS_SCRIPT）。"
+
+  # ---------------------------------------------------------------- 4. 回写
+  commit-back:
+    needs: [check, build-installer, publish]
+    if: needs.publish.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+          path: out
+      - name: 同步版本文件
+        run: |
+          set -euo pipefail
+          cp out/deps.json deps.json
+          cp out/installer/NSIS-Kit-setup.iss installer/NSIS-Kit-setup.iss
+      - uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: "chore(release): v${{ needs.check.outputs.product }} (7-Zip ${{ needs.check.outputs.zz_ver }})"
+          file_pattern: 'deps.json installer/NSIS-Kit-setup.iss'
+          commit_user_name: 'github-actions[bot]'
+          commit_user_email: 'github-actions[bot]@users.noreply.github.com'
