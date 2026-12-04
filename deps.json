@@ -6,7 +6,7 @@
   },
   "dependencies": {
     "7-Zip": {
-      "version": "26.05",
+      "version": "26.06",
       "form": "7zz.exe（Alone2 bundle，单文件静态链接）",
       "role": "NSIS 解析、解包、脚本反编译（[NSIS].nsi）",
       "bundled": true,
@@ -18,10 +18,10 @@
       "primary_source": {
         "type": "独立构建仓库（官方源码 + patch 打开 NSIS_SCRIPT）",
         "repo": "https://github.com/Zerin-emm/7zz-Build",
-        "release": "https://github.com/Zerin-emm/7zz-Build/releases/tag/26.05",
+        "release": "https://github.com/Zerin-emm/7zz-Build/releases/tag/26.06",
         "tag_policy": "release tag 直接沿用 7-Zip 版本号（如 26.05），不额外加前缀",
-        "asset_url": "https://github.com/Zerin-emm/7zz-Build/releases/download/26.05/7z2605-nsis-x64.7zz.exe",
-        "asset_sha256": "de6f4dfe356398581c82a5df589911d5b4b3359ebfc19c7760274aa11d5ddf2b",
+        "asset_url": "https://github.com/Zerin-emm/7zz-Build/releases/download/26.06/7z2606-nsis-x64.7zz.exe",
+        "asset_sha256": "85686440002a91481223cbd4fee12341a79a4f0b9f91da85d5f6e26538906774",
         "checksum_file": "SHA256SUMS.txt（同 release 附件）",
         "fetch_script": "tools\\fetch-7zz.ps1",
         "why_trusted": [
@@ -36,8 +36,8 @@
         "note": "7zz-Build 每日 08:00 (Asia/Shanghai) 检查该仓库最新 release，有新版才构建。"
       },
       "output": {
-        "bin/7zz.exe": "de6f4dfe356398581c82a5df589911d5b4b3359ebfc19c7760274aa11d5ddf2b",
-        "size_bytes": 1830912,
+        "bin/7zz.exe": "85686440002a91481223cbd4fee12341a79a4f0b9f91da85d5f6e26538906774",
+        "size_bytes": 1915904,
         "version_info": "FileVersion 26.05 / FileDescription '7-Zip Standalone 2 Console'"
       },
       "verification": {

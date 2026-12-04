@@ -6,9 +6,9 @@
 ; ============================================================================================
 
 #define MyAppName "NSIS-Kit"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 ; 与 deps.json 保持一致；升级 7-Zip 时同步改这里
-#define SevenZipVersion "26.05"
+#define SevenZipVersion "26.06"
 #define DefaultInstallDir "D:\Tools\NSIS-Kit"
 #define MyAppPublisher "local toolchain"
 #define ProjectUrl "https://github.com/Zerin-emm/Innosetup-Script"
