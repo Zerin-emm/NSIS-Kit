@@ -43,7 +43,7 @@ UninstallDisplayIcon={app}\bin\7zz.exe
 InfoAfterFile=assets\after.txt
 
 [Languages]
-Name: "chinese"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "chinese"; MessagesFile: "assets\ChineseSimplified.isl"
 
 [Tasks]
 Name: "addtopath"; Description: "将 NSIS-Kit 加入系统 PATH（任意目录可直接调用）"; GroupDescription: "安装选项："
